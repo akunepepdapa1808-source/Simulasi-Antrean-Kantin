@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Sistem Simulasi Antrean Pemesanan Makanan di Kantin Kampus</title>
+<meta name="claude:search" content="Simulasi interaktif antrean FIFO dua tahap (kasir lalu penyiapan makanan) di kantin kampus. Pengguna mengubah parameter, memutar animasi, membandingkan skenario, dan menjalankan pengujian. Tugas Simulasi Digital.">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef5fc;--card:#fff;--ink:#0f2347;--mut:#546789;--nav:#0b1f44;--blue:#1d63c9;--soft:#d6e8fb;--ok:#137a48;--bad:#c22f2f;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#081428;--card:#102241;--ink:#e8f1ff;--mut:#9fb3d6;--nav:#050d1d;--blue:#69a7ff;--soft:#1b3661;--ok:#4fd696;--bad:#ff8080;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#081428;--card:#102241;--ink:#e8f1ff;--mut:#9fb3d6;--nav:#050d1d;--blue:#69a7ff;--soft:#1b3661;--ok:#4fd696;--bad:#ff8080;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 'Plus Jakarta Sans',system-ui,sans-serif;display:flex;min-height:100vh}
+nav{width:230px;flex:none;background:var(--nav);padding:18px 10px}nav b{color:#fff;display:block;margin:0 10px 16px}
+nav button{display:block;width:100%;text-align:left;background:0;color:#c4d6f5;border:0;white-space:nowrap}nav button.on{background:#1d4f9e;color:#fff}
+main{flex:1;min-width:0;padding:22px;max-width:1100px}h1{font-size:1.6rem;line-height:1.25;margin:0 0 6px}h2{margin:0 0 12px;font-size:1.3rem}h3{margin:0 0 6px;font-size:1rem}
+button,input{font:inherit;border-radius:8px;border:1px solid var(--soft);padding:8px 12px;background:var(--card);color:var(--ink)}button{cursor:pointer;font-weight:600}.on{background:var(--blue);color:var(--card)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:12px 0}.card{background:var(--card);border-radius:12px;padding:14px;border:1px solid var(--soft);min-width:0}
+.k{font-size:1.9rem;font-weight:800;display:block}.mut{color:var(--mut)}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.al{border-left:5px solid var(--bad)}.al.ok{border-color:var(--ok)}
+.floor{display:none;grid-template-columns:.8fr 1.4fr 1.4fr .8fr;gap:8px}.zone{background:var(--card);border:2px solid var(--soft);border-radius:12px;padding:8px;min-height:190px;min-width:0}.zone.hot{border-color:var(--bad)}
+.tok{display:inline-grid;place-items:center;width:28px;height:28px;margin:2px;border-radius:50%;background:var(--soft);font-size:11px;font-weight:800}.srv{border:1px dashed var(--blue);border-radius:8px;padding:6px;margin-bottom:6px}.srv .tok{background:var(--blue);color:var(--card)}
+.scroll{overflow:auto;max-height:380px}table{border-collapse:collapse;width:100%;font-size:13px}td,th{padding:7px 9px;border-bottom:1px solid var(--soft);text-align:left}
+.bar{display:grid;grid-template-columns:90px 1fr 40px;gap:8px;align-items:center;margin:5px 0;font-size:13px}.bar i{display:block;height:16px;background:var(--blue);border-radius:4px}
+.flow div{background:var(--card);border:2px solid var(--blue);border-radius:10px;padding:8px;text-align:center;max-width:360px;margin:auto}.flow .q{border-style:dashed;border-radius:30px}.flow p{text-align:center;margin:2px}
+#toast{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));background:var(--nav);color:#fff;padding:10px 16px;border-radius:8px;display:none}
+@media(max-width:760px){body{display:block}nav{width:auto;display:flex;overflow-x:auto;padding:8px}nav b{display:none}nav button{width:auto}main{padding:14px}.floor{grid-template-columns:1fr 1fr}}
+</style></head><body>
+<nav id="nav"></nav><main id="main"></main><div id="toast" role="status"></div>
+<script>
+const $=s=>document.querySelector(s),E=1e-9;
+const DEF={dur:60,n:60,k:1,p:1,sk:1,sp:2};
+const SC=[['Normal',{}],['Ramai',{n:90}],['2 penyiap',{p:2}]];
+let cfg={...DEF},t=0,timer=null,page=0,saved={};
+try{saved=JSON.parse(localStorage.getItem('antrean'))||{};Object.assign(cfg,saved.cfg)}catch(e){}
+const save=()=>{try{localStorage.setItem('antrean',JSON.stringify({cfg,tests:saved.tests}))}catch(e){}};
+const toast=m=>{const o=$('#toast');o.textContent=m;o.style.display='block';clearTimeout(o.h);o.h=setTimeout(()=>o.style.display='none',2500)};
+
+function sim(c){
+ const kas=Array(c.k).fill(0),pen=Array(c.p).fill(0),m=[];
+ const first=a=>a.indexOf(Math.min(...a));
+ for(let i=0;i<c.n;i++){
+  const o={id:i+1,a:i*c.dur/c.n};
+  o.ki=first(kas);o.ks=Math.max(o.a,kas[o.ki]);o.kf=kas[o.ki]=o.ks+c.sk;
+  o.pi=first(pen);o.ps=Math.max(o.kf,pen[o.pi]);o.pf=pen[o.pi]=o.ps+c.sp;
+  m.push(o)}
+ return m}
+function state(m,x){
+ const f=g=>m.filter(g),le=v=>v<=x+E;
+ return{qk:f(o=>le(o.a)&&!le(o.ks)),k:f(o=>le(o.ks)&&!le(o.kf)),qp:f(o=>le(o.kf)&&!le(o.ps)),p:f(o=>le(o.ps)&&!le(o.pf)),done:f(o=>le(o.pf))}}
+function res(c){const m=sim(c),s=state(m,c.dur),sk=s.qk.length+s.k.length,sp=s.qp.length+s.p.length;return{m,done:s.done.length,sk,sp,total:+m[m.length-1].pf.toFixed(2)}}
+function neck(c){const gap=c.dur/c.n,a=c.sk/c.k,b=c.sp/c.p;
+ if(Math.max(a,b)<=gap+E)return['Lancar: tidak ada bottleneck',1,0];
+ const i=b>=a?2:1;
+ return[`Bottleneck: Tahap ${i} ${i==2?'Penyiapan Makanan':'Kasir'} (1 pesanan per ${+(i==2?b:a).toFixed(2)} mnt, mahasiswa datang tiap ${+gap.toFixed(2)} mnt)${Math.min(a,b)>gap+E?'. Tahap lain juga kelebihan beban.':''}`,0,i]}
+const banner=()=>{const b=neck(cfg);return`<div class="card al ${b[1]?'ok':''}"><b>${b[1]?'🟢':'🔴'} ${b[0]}</b></div>`};
+const kpi=(l,v)=>`<div class="card"><span class="mut">${l}</span><span class="k">${v}</span></div>`;
+const table=(h,r)=>`<div class="card scroll"><table><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${r.map(a=>`<tr>${a.map(x=>`<td>${x}</td>`).join('')}</tr>`).join('')}</table></div>`;
+function charts(){const R=SC.map(s=>res({...DEF,...s[1]}));
+ return`<div class="grid">${[['Total waktu (menit)','total'],['Selesai di menit 60','done'],['Sisa antrean di menit 60','rem']].map(([l,key])=>{const v=R.map(r=>key=='rem'?r.sk+r.sp:r[key]),mx=Math.max(...v,1);return`<div class="card"><h3>📊 ${l}</h3>${v.map((x,i)=>`<div class="bar"><span>${SC[i][0]}</span><span><i style="width:${x/mx*100}%"></i></span><b>${x}</b></div>`).join('')}</div>`}).join('')}</div>`}
+const note='<p class="mut">Semua angka adalah hasil simulasi dari parameter asumsi, bukan pengukuran lapangan.</p>';
+
+const PAGES=[
+['🏠 Dashboard',()=>{const r=res(cfg);return`<h1>Sistem Simulasi Antrean Pemesanan Makanan di Kantin Kampus</h1>
+<p>Tugas proyek Simulasi Digital, Pendidikan Informatika. <b>Kelompok 3:</b> Daffa Aryadhi Tama (2683207004), Galang Nandyka Juliano (2683207018), Nungky Valency Regina Putri (2683207024).</p>
+<p class="mut">Memodelkan alur Kasir → Penyiapan pada jam istirahat untuk menemukan titik penumpukan dan menguji penambahan petugas sebelum diterapkan.</p>${banner()}
+<div class="grid">${kpi('⏱️ Durasi pengamatan',cfg.dur+' mnt')+kpi('🎓 Mahasiswa datang',cfg.n)+kpi(`✅ Selesai di menit ${cfg.dur}`,r.done)+kpi('💳 Sisa di Kasir',r.sk)+kpi('🍳 Sisa di Penyiapan',r.sp)+kpi('🏁 Total waktu',r.total+' mnt')}</div>
+<h2>Perbandingan skenario</h2>${charts()+note}`}],
+['⚙️ Parameter & Batasan',()=>`<h2>Parameter</h2><div class="grid">${[['dur','Durasi pengamatan (mnt)',1,240],['n','Jumlah mahasiswa',1,300],['k','Petugas kasir',1,3],['p','Petugas penyiap',1,3],['sk','Layanan kasir (mnt)',.5,10],['sp','Penyiapan (mnt)',.5,15]].map(([k,l,a,b])=>`<label class="card">${l}<input type="number" data-k="${k}" min="${a}" max="${b}" step="${a<1?.5:1}" value="${cfg[k]}" style="width:100%"></label>`).join('')}</div>
+<p>Aturan antrean: FIFO. Laju kedatangan λ = ${(cfg.n/cfg.dur).toFixed(2)} orang/menit.</p><button onclick="reset()">Kembalikan nilai default</button><div style="margin-top:12px">${banner()}</div>
+<h2 style="margin-top:18px">Batasan sistem</h2><div class="grid"><div class="card al ok"><h3>Termasuk</h3>Kedatangan selama durasi pengamatan, antrean pemesanan dan pembayaran di kasir, antrean penyiapan, mahasiswa menerima makanan lalu keluar.</div><div class="card al"><h3>Tidak termasuk</h3>Mencari meja dan makan, variasi menu (waktu saji dianggap sama), stok habis, gangguan listrik atau mesin pembayaran.</div></div>`],
+['▶️ Simulasi Timeline',()=>`<h2>Simulasi timeline</h2>${banner()}<div class="row"><button id="play" onclick="play()">▶ Play</button><button onclick="pause()">⏸ Pause</button><button onclick="pause();go(Math.floor(t)+1)">⏭ +1 menit</button><button onclick="pause();go(0)">↺ Reset</button>
+<select id="spd" style="padding:8px;border-radius:8px"><option value="0.5">Pelan 0.5x</option><option value="1">1x</option><option value="5">Time-lapse 5x</option><option value="20">Time-lapse 20x</option></select><label>Menit <input id="jump" type="number" min="0" style="width:80px" onchange="pause();go(+this.value)"></label><button onclick="pause();go(cfg.dur)">Ke menit ${cfg.dur}</button></div><div style="overflow-x:auto;border-radius:18px;box-shadow:0 12px 30px #0b1f4455;margin-top:10px"><canvas id="game" width="1344" height="756" role="img" aria-label="Animasi kantin: mahasiswa berjalan ke kasir lalu ke penyiapan" style="display:block;width:100%;min-width:700px"></canvas></div>
+<div class="row" style="background:#0b1f44;border-radius:40px;padding:8px 14px;flex-wrap:nowrap"><button onclick="timer?pause():play()" aria-label="Putar atau jeda">⏯</button><input id="scrub" type="range" min="0" step="0.1" value="0" aria-label="Geser menit" oninput="pause();go(+this.value)" style="flex:1;min-width:0;padding:0"></div><div id="live"></div>`],
+['🔀 Flowchart & Aturan',()=>`<h2>Flowchart</h2><div class="flow">${['🚪 Mahasiswa datang','?Kasir kosong?','💳 Pesan dan bayar di Kasir','?Ada penyiap kosong?','🍳 Makanan disiapkan','🎉 Makanan diterima (selesai)'].map(s=>s[0]=='?'?`<div class="q">${s.slice(1)}<br><small>Tidak: tunggu di antrean FIFO. Ya: lanjut.</small></div>`:`<div>${s}</div>`).join('<p>↓</p>')}</div>
+<div class="grid">${[['FIFO','Mahasiswa masuk Antrean 1 sesuai urutan datang, tanpa saling mendahului.'],['Transisi tahap','Masuk Antrean 2 hanya setelah selesai memesan dan membayar.'],['Ketersediaan petugas','Jika sibuk, menunggu. Pesanan terdepan diambil penyiap yang lebih dulu kosong.'],['Kondisi selesai','Pesanan diterima dari petugas penyiap.']].map(([a,b])=>`<div class="card"><h3>${a}</h3>${b}</div>`).join('')}</div>`],
+['🧪 Skenario Simulasi',()=>`<h2>Skenario</h2><div class="row">${SC.map((s,i)=>`<button onclick="pick(${i})">Jalankan Skenario ${i+1}: ${s[0]}</button>`).join('')}</div>${table(['Skenario','Selesai menit 60','Sisa Kasir','Sisa Penyiapan','Total (mnt)'],SC.map(s=>{const r=res({...DEF,...s[1]});return[s[0],r.done,r.sk,r.sp,r.total]}))}${charts()+note}`],
+['✅ Pengujian & Verifikasi',()=>`<h2>Pengujian</h2><button class="on" onclick="runTests()">Jalankan Semua Uji</button>${table(['Uji','Ekspektasi (hitungan manual)','Hasil','Status'],TESTS.map((x,i)=>{const h=(saved.tests||[])[i];return[x[0],x[2],h?h[0]:'-',h?(h[1]?'🟢 Lulus':'🔴 Gagal'):'Belum diuji']}))}
+<h3 style="margin-top:16px">Selisih dengan angka di rancangan awal</h3>${table(['Skenario','Rancangan','Mesin simulasi'],[['Normal: selesai / total','30 / 121','29 / 121'],['Ramai: selesai, sisa Kasir + Penyiapan','30, 30 + 30','29, 30 + 31'],['2 penyiap: selesai / total','59 / 61','58 / 62']])}<p class="mut">Contoh: pesanan ke-i (1 penyiap) selesai di menit 2i+1, sehingga pesanan ke-30 baru selesai di menit 61. Dengan 2 penyiap, mahasiswa ke-60 datang di menit 59 dan butuh 1+2 menit, jadi selesai di menit 62.</p>`],
+['🎬 Storyboard & Laporan',()=>{const R=SC.map(s=>res({...DEF,...s[1]}));return`<h2>Storyboard animasi</h2>${table(['Waktu','Scene','Isi visual'],[['00:00–00:45','1. Intro & parameter','Judul, Kelompok 3, denah kantin, nilai parameter'],['00:45–01:30','2. Normal','Antrean penyiapan mulai menumpuk'],['01:30–02:15','3. Ramai','90 mahasiswa; antrean di kedua tahap memerah'],['02:15–03:00','4. Solusi 2 penyiap','Penyiap kedua masuk, antrean mengalir'],['03:00–03:45','5. Perbandingan & kesimpulan','Grafik total waktu dan sisa antrean']])}
+<div class="card" style="margin-top:12px"><h3>Kesimpulan awal</h3>Kasir melayani 1 menit per mahasiswa, sedangkan penyiapan butuh 2 menit, sehingga pesanan menumpuk di Tahap 2. Menambah 1 penyiap memangkas total waktu dari ${R[0].total} menjadi ${R[2].total} menit pada skenario 60 mahasiswa.</div>${charts()+note}`}]];
+
+const TESTS=[
+['Normal (60, 1:1)',{},'29 selesai, 31 di Penyiapan',r=>[`${r.done} selesai, ${r.sp} di Penyiapan`,r.done==29&&r.sp==31]],
+['Minimum (1 mhs)',{n:1},'Total 3 menit, tanpa antre',r=>[`Total ${r.total} menit`,r.total==3&&r.m[0].ks==r.m[0].a&&r.m[0].ps==r.m[0].kf]],
+['Ramai (90, 1:1)',{n:90},'Antrean di Kasir dan Penyiapan',r=>[`Kasir ${r.sk}, Penyiapan ${r.sp}`,r.sk>0&&r.sp>0]],
+['Perbaikan (60, 1:2)',{p:2},'58 selesai',r=>[`${r.done} selesai`,r.done==58]],
+['FIFO (3 mhs)',{n:3},'Selesai berurutan: 1, 2, 3',r=>[r.m.map(o=>`Mhs ${o.id}: ${o.pf}`).join(', '),r.m[0].pf<r.m[1].pf&&r.m[1].pf<r.m[2].pf]]];
+function runTests(){saved.tests=TESTS.map(x=>x[3](res({...DEF,...x[1]})));save();render();toast(`${saved.tests.filter(x=>x[1]).length} dari ${TESTS.length} uji lulus`)}
+
+const ids=a=>a.slice(0,24).map(o=>`<span class="tok">${o.id}</span>`).join('')+(a.length>24?` +${a.length-24}`:'');
+const who=a=>a?'Mhs '+a.id:'kosong';
+function live(){if(page!=2)return;const m=sim(cfg),s=state(m,t),end=Math.ceil(m[m.length-1].pf),b=neck(cfg)[2];
+ const srv=(arr,n,key,label)=>Array.from({length:n},(_,i)=>{const o=arr.find(x=>x[key]==i);return`<div class="srv">${o?'🔴':'🟢'} ${label} ${i+1}<br>${o?`<span class="tok">${o.id}</span>`:'kosong'}</div>`}).join('');
+ let rows=[];for(let i=0;i<=Math.min(Math.floor(t),end);i++){const x=state(m,i),get=(a,key,j)=>who(a.find(o=>o[key]==j));rows.push([`${i}–${i+1}`,Array.from({length:cfg.k},(_,j)=>get(x.k,'ki',j)).join(', '),...Array.from({length:cfg.p},(_,j)=>get(x.p,'pi',j)),x.qk.length,x.qp.length,x.done.length])}
+ $('#live').innerHTML=`<h3>Menit ${+t.toFixed(1)}</h3><div class="floor"><div class="zone"><h3>🚪 Pintu</h3>Datang<span class="k">${m.length-m.filter(o=>o.a>t+E).length}</span></div>
+<div class="zone ${b==1?'hot':''}"><h3>💳 Kasir</h3>${srv(s.k,cfg.k,'ki','Kasir')}Antrean 1: ${s.qk.length}<br>${ids(s.qk)}</div>
+<div class="zone ${b==2?'hot':''}"><h3>🍳 Penyiapan</h3>${srv(s.p,cfg.p,'pi','Penyiap')}Antrean 2: ${s.qp.length}<br>${ids(s.qp)}</div><div class="zone"><h3>🎉 Selesai</h3><span class="k">${s.done.length}</span>dari ${cfg.n}</div></div>
+<h3 style="margin-top:14px">Log per menit (status di awal interval)</h3>${table(['Menit','Kasir',...Array.from({length:cfg.p},(_,i)=>'Penyiap '+(i+1)),'Antrean 1','Antrean 2','Selesai'],rows.reverse())}`}
+function go(x){const end=Math.ceil(res(cfg).total);t=Math.max(0,Math.min(x||0,end));live();if(t>=end)pause()}
+function pause(){clearInterval(timer);timer=null}
+function play(){pause();if(t>=Math.ceil(res(cfg).total))t=0;timer=setInterval(()=>go(t+.1*$('#spd').value),100)}
+function reset(){pause();cfg={...DEF};t=0;saved.tests=null;save();render();toast('Parameter dan hasil uji direset')}
+function pick(i){cfg={...DEF,...SC[i][1]};t=0;save();show(2);toast('Skenario '+(i+1)+' aktif. Tekan Play.')}
+function render(){$('#nav').innerHTML='<b>🍽️ Antrean Kantin</b>'+PAGES.map((p,i)=>`<button class="${i==page?'on':''}" onclick="show(${i})">${p[0]}</button>`).join('');$('#main').innerHTML=PAGES[page][1]();live()}
+function show(i){pause();page=i;render();scrollTo(0,0)}
+const P=new Map();let last=0;
+function frame(now){requestAnimationFrame(frame);const c=$('#game');if(!c){P.clear();last=now;return}
+const dt=Math.min(.05,(now-last)/1000);last=now;
+const g=c.getContext('2d'),m=sim(cfg),s=state(m,t),T=new Map(),b=neck(cfg)[2],v=260*Math.max(1,+$('#spd').value)*dt,end=Math.ceil(m[m.length-1].pf);
+const sc=$('#scrub');sc.max=end;sc.value=t;
+const R=(x,y,w,h,col,r=0,line)=>{g.beginPath();g.roundRect(x,y,w,h,r);g.fillStyle=col;g.fill();if(line){g.strokeStyle=line;g.lineWidth=2;g.stroke()}};
+const O=(x,y,rx,ry,col)=>{g.beginPath();g.ellipse(x,y,rx,ry,0,0,7);g.fillStyle=col;g.fill()};
+const W=(a,x,y,z=15,col='#14264a',al='center')=>{g.font=`800 ${z}px system-ui`;g.textAlign=al;g.fillStyle=col;g.fillText(a,x,y)};
+const L=(pts,col,w)=>{g.beginPath();pts.forEach((p,i)=>i?g.lineTo(...p):g.moveTo(...p));g.strokeStyle=col;g.lineWidth=w;g.stroke()};
+const tag=(a,x,y,z=15)=>{g.font=`800 ${z}px system-ui`;const w=g.measureText(a).width+24;R(x-w/2,y-z,w,z*2,'#fff',8,'#5b6f92');W(a,x,y+z*.35,z)};
+const grad=(y0,y1,a,z)=>{const q=g.createLinearGradient(0,y0,0,y1);q.addColorStop(0,a);q.addColorStop(1,z);return q};
+R(0,0,1344,340,grad(0,340,'#f7ecd9','#ead7b8'));R(0,340,1344,416,grad(340,756,'#ecdcc2','#f8eedd'));
+for(let x=-400;x<1700;x+=90){L([[x+200,340],[x-60,756]],'#dcc8a655',2)}
+for(let y=380;y<756;y+=52)L([[0,y],[1344,y]],'#dcc8a655',2);
+[[12,130,350],[1010,130,320]].forEach(([x,y,w])=>{R(x,y,w,200,grad(y,y+200,'#a9dcff','#e4f5ff'),4,'#5d6b7d');for(let i=0;i<4;i++){const q=x+30+i*w/4;O(q,y+150,32,42,'#6fae62');R(q-4,y+180,8,20,'#8a6038');L([[x+i*w/4,y],[x+i*w/4,y+200]],'#5d6b7d',4)}});
+if(b){R(b==1?60:90,b==1?400:545,b==1?520:820,b==1?120:190,'#e5393533',24)}
+R(385,215,190,190,'#c9a273',6);R(405,230,150,70,'#26344d',6);['Nasi  ·  Mie','Ayam  ·  Soto','Es Teh  ·  Kopi'].forEach((a,i)=>W(a,480,250+i*18,13,'#ffe3a1'));
+R(590,240,400,190,'#dfe6ee',6);for(let x=610;x<980;x+=40)L([[x,300],[x,430]],'#c3ceda',1);
+g.beginPath();g.moveTo(640,295);g.lineTo(680,235);g.lineTo(900,235);g.lineTo(940,295);g.fillStyle='#8e9bab';g.fill();
+const man=(x,y,id,walk,o={})=>{const sw=walk?Math.sin(now/80+id)*7:0,girl=id%2==0&&!o.chef,col=o.col||`hsl(${id*67%360} 48% 45%)`,hair=['#2b1d17','#4a2c1d','#1d1d28'][id%3];
+O(x,y,20,6,'#0002');L([[x-7,y-30],[x-7-sw,y-2]],'#2f3c59',9);L([[x+7,y-30],[x+7+sw,y-2]],'#2f3c59',9);
+R(x-16,y-68,32,42,col,11);if(!o.chef)R(x-22,y-64,11,28,`hsl(${id*131%360} 45% 38%)`,6);
+if(girl)R(x-16,y-93,32,34,hair,14);O(x,y-80,13,14,'#f6c9a0');O(x,y-89,15,9,hair);O(x-5,y-79,2,2.5,'#23201f');O(x+5,y-79,2,2.5,'#23201f');
+if(o.chef){R(x-12,y-108,24,18,'#fff',8,'#b8c2cf');R(x-11,y-56,22,28,'#3a4254',5)}
+if(o.tray){R(x-2,y-50,34,7,'#7a5232',3);O(x+9,y-53,9,5,'#fff');O(x+9,y-55,6,4,'#e8a33d')}
+if(!o.chef){R(x-13,y-122,26,17,'#fff',8,'#5b6f92');W(id,x,y-109,12)}};
+for(let j=0;j<cfg.k;j++)man(430+j*55,405,j+1,0,{chef:1,col:'#fff'});
+for(let j=0;j<cfg.p;j++)man(700+j*95,425,j+4,0,{chef:1,col:'#fff'});
+R(390,395,185,75,'#b98553',8);R(385,388,195,16,'#e9edf2',6);R(405,362,45,30,'#26344d',4);
+R(620,418,370,80,'#b98553',8);R(612,405,386,20,'#e9edf2',6);
+for(let i=0;i<9;i++){O(640+i*41,413,15,7,'#fff');O(640+i*41,410,10,5,['#e8a33d','#6fae62','#c9533d'][i%3])}
+for(let i=0;i<4;i++){O(785+i*18,365-(now/50+i*13)%40,6,8,'#ffffff99')}
+[[1110,455],[1255,520],[1120,660],[1260,715]].forEach(([x,y],i)=>{man(x-48,y+20,i*2+3,0,{chef:0});R(x-48-14,y-105,28,20,'#ecdcc200');man(x+50,y+20,i*2+4,0);R(x-52,y-34,104,26,'#c89360',10);L([[x,y-8],[x,y+28]],'#7a5232',8);O(x-18,y-23,11,5,'#fff');O(x+18,y-23,11,5,'#fff')});
+const line=(a,per,x0,y0,dx,dy,max)=>a.slice(0,max).forEach((o,i)=>T.set(o.id,[x0-(i%per)*dx,y0+Math.floor(i/per)*dy]));
+line(s.qk,7,355,490,48,30,14);line(s.qp,11,640,615,50,62,33);
+s.k.forEach(o=>T.set(o.id,[425+o.ki*55,492]));s.p.forEach(o=>T.set(o.id,[700+o.pi*95,575]));
+s.done.forEach(o=>{if(P.has(o.id))T.set(o.id,[1010,600,1])});
+for(const id of P.keys())if(!T.has(id))P.delete(id);
+T.forEach((q,id)=>{if(!P.has(id))P.set(id,{x:90,y:440});const a=P.get(id),dx=q[0]-a.x,dy=q[1]-a.y,d=Math.hypot(dx,dy);a.walk=d>1;const f=d>v?v/d:1;a.x+=dx*f;a.y+=dy*f;a.tray=q[2];if(q[2]&&d<=v)P.delete(id)});
+[...P].sort((a,z)=>a[1].y-z[1].y).forEach(([id,a])=>man(a.x,a.y,id,a.walk,{tray:a.tray}));
+const rope=(y,a,z)=>{for(let x=a;x<=z;x+=120){L([[x,y],[x,y-42]],'#8d97a6',6);O(x,y,13,5,'#8d97a6');if(x+120<=z)L([[x,y-40],[x+120,y-40]],'#e6b33a',6)}};
+rope(530,90,570);rope(748,90,690);
+[[3,1],[0,1]].forEach(([i])=>{});
+[[245,205,380,165],[530,170,665,170],[880,175,985,180]].forEach(([a,y,z,q])=>{L([[a,y],[z,q]],'#e6a817',9);L([[z-16,q-11],[z,q],[z-16,q+12]],'#e6a817',9)});
+tag('🚪 PINTU MASUK',135,205,17);tag('💳 KASIR (TAHAP 1)',455,170,17);tag('🍳 PENYIAPAN (TAHAP 2)',772,175,17);tag('🍱 PENGAMBILAN & AREA MAKAN',1155,185,16);
+tag(`⏱ Kasir · ${cfg.sk} menit`,480,330,14);tag(`⏱ Penyiapan · ${cfg.sp} menit`,835,320,14);tag(`Antrean 1: ${s.qk.length}`,150,345);tag(`Antrean 2 (menunggu makanan): ${s.qp.length}`,830,715);
+R(372,0,600,78,'#12305f',18,'#8fb8ee');W('SISTEM SIMULASI ANTREAN PEMESANAN MAKANAN',672,33,21,'#fff');W('Kantin Kampus | Simulasi Digital - Kelompok 3',672,61,16,'#cfe2ff');
+R(8,8,345,108,'#12305fee',14,'#8fb8ee');W(`${timer?'SIMULASI BERJALAN':'SIMULASI JEDA'}: MENIT ${t.toFixed(0)} / ${cfg.dur}`,24,33,16,'#fff','left');R(24,43,300,9,'#0a1a36',5);R(24,43,300*Math.min(1,t/cfg.dur),9,'#3ecf7a',5);
+W(`✅ Selesai: ${s.done.length} dari ${cfg.n} Mhs`,24,75,15,'#fff','left');W(`👥 Antrean: Kasir [${s.qk.length}]  Penyiapan [${s.qp.length}]`,24,100,15,b?'#ffd45c':'#9ff0bd','left');
+const n=SC.findIndex(x=>JSON.stringify({...DEF,...x[1]})==JSON.stringify(cfg));
+R(1090,10,244,40,'#12305f',12,'#8fb8ee');W(n<0?'Skenario kustom':`Skenario ${n+1}: ${SC[n][0]}`,1212,36,16,'#fff');
+if(b)tag(`⚠ BOTTLENECK: ${b==1?'KASIR':'PENYIAPAN'}`,1212,80,15);
+}
+requestAnimationFrame(frame);
+document.addEventListener('change',e=>{const i=e.target,k=i.dataset.k;if(!k)return;let v=Math.min(+i.max,Math.max(+i.min,+i.value||DEF[k]));if(k=='n'||k=='k'||k=='p'||k=='dur')v=Math.round(v);cfg[k]=v;t=0;saved.tests=saved.tests||null;save();render();toast('Parameter disimpan')});
+render();
+</script></body></html>
